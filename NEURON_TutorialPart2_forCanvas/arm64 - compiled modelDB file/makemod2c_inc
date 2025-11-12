@@ -1,8 +1,0 @@
-AXNODE.cpp: ../AXNODE.mod $(NOCMODL)
-	@printf " -> $(C_GREEN)NMODL$(C_RESET) $<\\n"
-	(cd "..";  MODLUNIT=$(NRNUNITS) $(NOCMODL) "AXNODE.mod"  -o "/Users/averyjohnson/Downloads/BME_417/NEURON_TutorialPart2_forCanvas/arm64" )
-
-./AXNODE.o: AXNODE.cpp
-	@printf " -> $(C_GREEN)Compiling$(C_RESET) /Users/averyjohnson/Downloads/BME_417/NEURON_TutorialPart2_forCanvas/arm64/$<\\n"
-	$(CXXCOMPILE) -I".." $(INCLUDES) -fPIC -c "/Users/averyjohnson/Downloads/BME_417/NEURON_TutorialPart2_forCanvas/arm64/$<" -o $@
-

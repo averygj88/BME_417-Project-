@@ -5,8 +5,6 @@ SIMULATION OF PNS MYELINATED AXON
 
 This model is described in detail in:
 
-helo,test
-
 McIntyre CC, Richardson AG, and Grill WM. Modeling the excitability of
 mammalian nerve fibers: influence of afterpotentials on the recovery
 cycle. Journal of Neurophysiology 87:995-1006, 2002.
@@ -24,21 +22,23 @@ proc model_globels() {
 	v_init=-80 //mV//  		
 	dt=0.005 //ms//         	
 	tstop=10
+/*
 //Intracellular stimuluation parameters//	
-	/*istim=2				
-	elay=1				
-	pw=0.1
-	*/
-//topological parameters//		
-	axonnodes=275  			
-	paranodes1=(axonnodes -1)*2
-	paranodes2=(axonnodes -1)*2
-	axoninter=(axonnodes -1)*6			
-	axontotal=axonnodes + paranodes1 + paranodes2 + axoninter		 
+	istim=2				
+	delay=1				
+  pw=0.1
+ */
+
+//topological parameters//	
+	axonnodes=21	
+	paranodes1=(axonnodes-1)*2
+	paranodes2=(axonnodes-1)*2
+	axoninter=(axonnodes-1)*6
+	axontotal=axonnodes+paranodes1+paranodes2+axoninter		 
 //morphological parameters//	
-	fiberD=15.0	//choose from 5.7, 7.3, 8.7, 10.0, 11.5, 12.8, 14.0, 15.0, 16.0
+	fiberD=10.0	//choose from 5.7, 7.3, 8.7, 10.0, 11.5, 12.8, 14.0, 15.0, 16.0
 	paralength1=3  
-	nodelength=4
+	nodelength=1.0
 	space_p1=0.002  
 	space_p2=0.004
 	space_i=0.004
@@ -67,7 +67,7 @@ proc dependent_var() {
 	}
 dependent_var()
 
-//objectvar stim
+objectvar stim
 
 create node[axonnodes], MYSA[paranodes1], FLUT[paranodes2], STIN[axoninter]
 access node[0]	//APD
@@ -293,7 +293,7 @@ define_geometry()
 
 objref xyzout
 xyzout = new File()
-xyzout wopen("XYZVsolution_stim_fiberD.txt")
+xyzout wopen("XYZcoordinates_fiberD.txt")
 for i = 0,axonnodes-1{
 	node[i]{
 		xc = (x3d(1)-x3d(0))/2 + x3d(1)
@@ -328,6 +328,7 @@ for i = 0,axoninter-1{
 }
 
 wopen() // closes new txt file
+
 
 // Extracellular stimulation parameters
 amp = 1		// [mA] amplitude
@@ -399,15 +400,13 @@ func threshold() {
 	}
   return strength
 }
-ct = threshold()
-print "Threshold = ", ct, " mA"
-/*
+
 // -------- Load in extracellular voltage from COMSOL output .txt file ---------------
 objref Vext, XYZVtxt, XYZVmat
 
 Vext = new Vector(axontotal)
-XYZVtxt = new File("XYZVsolution_stim_fiberD_copy.txt")
-XYZVtxt.ropen("XYZVsolution_stim_fiberD_copy.txt")
+XYZVtxt = new File("XYZVsolution_stim_fiberD_test.txt")
+XYZVtxt.ropen("XYZVsolution_stim_fiberD_test.txt")
 XYZVmat = new Matrix()
 XYZVmat.scanf(XYZVtxt,axontotal,4)
 for i = 0,axontotal-1{
@@ -444,23 +443,3 @@ proc advance(){
 
 ct = threshold()
 print "Threshold = ", ct, " mA"
-
-
-//intracellular stimulus//
-/*
-node[10] stim = new IClamp(0.5)
-
-proc setstimparams() {
-  stim.del = delay
-  stim.dur = pw
-  stim.amp = istim
-}
-
-setstimparams()
-
-xpanel("Stimulus parameters")
-	xvalue("Stimulus Amplitude (nA)", "istim", 1, "setstimparams()", 1)
-	xvalue("Pulse Duration (ms)", "pw", 1, "setstimparams()", 1)
-	xvalue("Onset Delay (ms)", "delay", 1, "setstimparams()", 1)
-xpanel(100,100)
-
