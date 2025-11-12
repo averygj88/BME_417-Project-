@@ -1,0 +1,104 @@
+// - - - - - - - - - - - - Extracellular Recording - - - - - - - - - - - - - - - - - -
+// To be copied and pasted into MRGaxon.hoc
+// Imports COMSOL solution XYZV .txt file and uses voltage scaling values to determine recorded waveform
+// BIOMEDE/EECS 417 | Fall 2025 | University of Michigan
+
+tstop = 100
+dt = 0.005
+tlen = 100/0.005
+
+// Intracellular stimulus//
+// create stimulation object and place in the beginning of the axon
+objectvar stimIntra
+node[1] stimIntra = new IClamp(0.5)
+
+//Intracellular stimuluation parameters//	
+istim=2
+delay=1
+pw=0.1
+
+proc setstimparams() {
+  stimIntra.del = delay
+  stimIntra.dur = pw
+  stimIntra.amp = istim
+}
+setstimparams()
+
+// Load in solution data from COMSOL XYZV .txt file
+objref Kmat, XYZVtxt, XYZVmat
+Kmat = new Vector(axontotal) // K matrix for scaling factors (see Moffit & McIntyre 2005)
+XYZVtxt = new File("XYZVsolution_rec_fiberD.txt")
+XYZVtxt.ropen("XYZVsolution_rec_fiberD.txt")
+XYZVmat = new Matrix()
+XYZVmat.scanf(XYZVtxt,axontotal,4)
+for i = 0,axontotal-1{
+	Kmat.x[i] = XYZVmat.x[i][3]
+}
+ropen()
+
+// Set up recording matrix
+objref tarray, compartment_currents
+tarray = new Vector()
+tarray.record(&t)
+compartment_currents = new Matrix(axontotal,tstop/dt)
+
+
+// Here we're overriding the advance function rather than using the record function.
+// Section currents are adjusted for membrane surface area and scaled by K matrix.
+// Note: NEURON exports i_membrane as a distributed value in units mA/cm2
+// (rather than a point process in nA like the IClamp function).
+// Make sure to apply Kmat entries to Sections in the same order that the xyz coordinates were exported.
+// Here they are exported and applied: nodes, MYSAs, FLUTs, STINs
+//CVode.use_fast_imem()
+proc advance(){
+	cmpt = 0 // Kmat index
+	tt = t/dt // time index
+	if (t%10 == 0){
+		printf("%d ms simulated...\n",t) // print statement to track simulation progress
+	}
+	for i=0,axonnodes-1{
+		sa = node[i].L*node[i].diam*PI*1e-8 // surface area of compartment. um2 -> cm2
+		temp = node[i].i_membrane(0.5)*sa*Kmat.x[cmpt] // mA/cm2 -> mA -> mV
+		compartment_currents.setval(cmpt,tt,temp)
+		cmpt = cmpt+1
+	}
+	for i=0,paranodes1-1 {
+		sa = MYSA[i].L*MYSA[i].diam*PI*1e-8 // surface area of compartment. um2 -> cm2
+		temp = MYSA[i].i_membrane(0.5)*sa*Kmat.x[cmpt] // mA/cm2 -> mA -> mV
+		compartment_currents.setval(cmpt,tt,temp)
+		cmpt = cmpt+1
+	}
+	for i=0,paranodes2-1 {
+		sa = FLUT[i].L*FLUT[i].diam*PI*1e-8 // surface area of compartment. um2 -> cm2
+		temp = FLUT[i].i_membrane(0.5)*sa*Kmat.x[cmpt] // mA/cm2 -> mA -> mV
+		compartment_currents.setval(cmpt,tt,temp)
+		cmpt = cmpt+1
+	}
+	for i=0,axoninter-1 {
+		sa = STIN[i].L*STIN[i].diam*PI*1e-8 // surface area of compartment. um2 -> cm2
+		temp = STIN[i].i_membrane(0.5)*sa*Kmat.x[cmpt] // mA/cm2 -> mA -> mV
+		compartment_currents.setval(cmpt,tt,temp)
+		cmpt = cmpt+1
+	}
+	fadvance()
+}
+
+run()
+
+// After simulation is complete, sum all Sections' scaled currents (i.e. voltages) across time
+objref waveform
+waveform = new Vector(tlen)
+for tt = 0,tlen-1{
+	for cmpt = 0,axontotal-1{
+			waveform.x[tt] = waveform.x[tt] + compartment_currents.x[cmpt][tt]
+	}
+}
+
+// Export waveform vector to .txt file
+objref wf_out
+wf_out = new File()
+wf_out wopen("wf_out_fiberD.txt")
+for tt = 0,tstop/dt-1{
+	fprint("%g\n",waveform.x[tt])
+}
+wopen() // closes written file

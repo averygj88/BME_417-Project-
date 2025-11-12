@@ -1,0 +1,118 @@
+// - - - - - - - - - - - - Extracellular stimulation code - - - - - - - - - - - - - -
+// To be copied and pasted into MRGaxon.hoc
+// Imports COMSOL solution XYZV .txt file and sets extracellular voltage at each Section during stimulation
+// BIOMEDE/EECS 417 | Fall 2025 | University of Michigan
+
+// Extracellular stimulation parameters
+amp = 1		// [mA] amplitude
+polarity = 1    // 1 for anodic, -1 for cathodic
+delay = 5		// [ms] delay		
+pw = 0.1        // [ms] pulse width
+
+objref electrode, exIClmp, apc
+
+// Action Potential counter
+// placed at the last node. axonnodes is established in MRGaxon.hoc
+node[axonnodes-1] apc = new APCount(0.5)
+
+// Extracellular stimulus
+// electrode is a dummy compartment that holds exIClmp
+proc stimul() {
+	electrode{
+		exIClmp=new IClamp()
+		exIClmp.loc(0.5)
+		exIClmp.del = delay
+		exIClmp.dur = pw
+		exIClmp.amp = amp
+	}
+}
+
+// Runs model with updated current amplitude
+func trial() {
+	amp = $1
+	print "		stimulus current = ", polarity*amp, " mA"
+	stimul() 
+	run()
+	if (apc.n > 0) {
+		return 1
+	}
+	return 0
+}
+
+epsilon = 0.01   //accuracy limit for threshold search 
+// Threshold seeking using binary search
+// returns current threshold in mA
+func threshold() {
+	strength = 1.0    //in mA
+  low_limit = 1e-3  //lower amplitude limit 
+	lbound = low_limit
+  up_limit = 100    //upper amplitude limit
+	ubound = up_limit
+	while (lbound == low_limit || ubound == up_limit) {
+		excited = trial(strength)
+		if (excited > 0) {
+			ubound = strength
+			strength = ubound/2
+		}else {
+	        lbound = strength
+		      strength = 2*lbound
+    }
+    if(lbound>ubound)  return up_limit  
+    if (strength>ubound)  return up_limit
+	}
+	strength = (ubound+lbound)/2
+  while((abs(ubound-lbound))>(abs(epsilon*ubound))) {
+		excited = trial(strength)
+		if (excited > 0) {
+			ubound = strength
+			strength = (ubound+lbound)/2
+		}else {
+			lbound = strength
+			strength = (3*ubound+lbound)/4
+		}
+	}
+  return strength
+}
+
+// -------- Load in extracellular voltage from COMSOL output .txt file ---------------
+objref Vext, XYZVtxt, XYZVmat
+
+Vext = new Vector(axontotal)
+XYZVtxt = new File("XYZVsolution_stim_fiberD.txt")
+XYZVtxt.ropen("XYZVsolution_stim_fiberD.txt")
+XYZVmat = new Matrix()
+XYZVmat.scanf(XYZVtxt,axontotal,4)
+for i = 0,axontotal-1{
+	Vext.x[i] = XYZVmat.x[i][3]*1e3 // converts Comsol solution in V to mV
+}
+ropen() // closes read file
+
+// advance() is a Neuron function that is called at every time step.
+// Override the default function by defining it here.
+// Assign e_extracellular to each Section.
+// When stimulus is off, e_extracellular is 0, when it is on, e_extracellular is Vext.
+// Make sure to set e_extracellular to Sections in the same order that the xyz coordinates were exported.
+// Here they are exported and set: nodes, MYSAs, FLUTs, STINs
+proc advance(){
+	j = 0 // Vext index
+	for k=0,axonnodes-1 {
+		node[k] e_extracellular(0.5)=(exIClmp.i)*Vext.x[j]	//[mV]
+		j = j+1
+	}
+	for k=0,paranodes1-1 {
+		MYSA[k] e_extracellular(0.5)=(exIClmp.i)*Vext.x[j]	//[mV]
+		j = j+1
+	}
+	for k=0,paranodes2-1 {
+		FLUT[k] e_extracellular(0.5)=(exIClmp.i)*Vext.x[j]	//[mV]
+		j = j+1
+	}
+	for k=0,axoninter-1 {
+		STIN[k] e_extracellular(0.5)=(exIClmp.i)*Vext.x[j]	//[mV]
+		j = j+1
+	}
+	fadvance()
+}
+
+ct = threshold()
+print "Threshold = ", ct, " mA"
