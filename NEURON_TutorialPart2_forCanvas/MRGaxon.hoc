@@ -5,6 +5,8 @@ SIMULATION OF PNS MYELINATED AXON
 
 This model is described in detail in:
 
+helo,test
+
 McIntyre CC, Richardson AG, and Grill WM. Modeling the excitability of
 mammalian nerve fibers: influence of afterpotentials on the recovery
 cycle. Journal of Neurophysiology 87:995-1006, 2002.
