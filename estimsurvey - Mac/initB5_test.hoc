@@ -42,31 +42,33 @@ setrx()
 
 // Setting up stimulation waveform
 objref fsq
-fsq = new Fsquare(0.5) //sqaure wave
+fsq = new Fsquare(0.5) // square wave
 setpointer fsq.x, is_xstim
 
 // spike detection in middle of axon
 objref apc
-node[50] apc = new APCount(0.5) // detects APs in the center: -20 mV is defult threshold
+node[50] apc = new APCount(0.5) // detects APs in the center: -20 mV is default threshold
 
 // Threshold search file
 load_file("thresh4.hoc")
 
-// Checking if excitation has occured
+// Checking if excitation has occurred
 func thresh_excited() {
-   if (waveform==PULSE) {
+  // Set waveform parameters based on protocol
+  if (waveform==PULSE) {
     fsq.amp1 = stimamp
     fsq.amp2 = 0
+    fsq.num = NC
+    fsq.dp = TP
   }
   if (waveform==SQUARE) {
     fsq.amp1 = stimamp
     fsq.amp2 = -stimamp
+    fsq.num = NC
+    fsq.dp = TP
   }
-/*
-  if (waveform==SINE) {
-    fzap.amp = stimamp
-  }
-*/
+  fsq.del = 1  // Always set delay
+  
   run()
   return APCount[0].n > 0
 }
@@ -84,7 +86,6 @@ proc calc_power() {
   power_out.x[0] = energy / duration // store result in vector
 }
 
-
 // Run protocol
 proc doprotocols() { local i, thresh, power, t0
   t0 = startsw()
@@ -92,19 +93,13 @@ proc doprotocols() { local i, thresh, power, t0
   printf("test\twaveform\ttp (ms)\tnc\tthreshold (mA)\tpower (W)\n")
 
   for i=$1,$2 if (protocol(i)) {
-    if (waveform==PULSE) {
-      setpointer fsq.x, is_xstim
-      fsq.del = 1
-      fsq.num = NC
-      fsq.dp = TP // update pulse or square wave stimulus waveform
-    }
-    if (waveform==SQUARE) {
-      setpointer fsq.x, is_xstim
-      fsq.del = 1
-      fsq.dp = TP // update pulse or square wave stimulus waveform
-      fsq.num = NC
-    }
-
+    // Initialize stimulation parameters
+    fsq.del = 1
+    fsq.num = NC
+    fsq.dp = TP
+    
+    stimamp = 0  // Reset stimulation amplitude for threshold search
+    
     thresh = threshold(&stimamp)
     calc_power()
     power = power_out.x[0]
@@ -114,7 +109,6 @@ proc doprotocols() { local i, thresh, power, t0
   print " "
   print "Run time (s): ", startsw()-t0
 }
-
 
 // Simulation time
 tstop = 12
@@ -126,4 +120,3 @@ load_file("protocolsB.hoc")
 // Instructions
 print "To run the full threshold/power sweep:"
 print "doprotocols(13,17)"
-
