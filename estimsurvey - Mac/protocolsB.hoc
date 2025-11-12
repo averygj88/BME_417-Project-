@@ -29,12 +29,13 @@ NC = 0 // number of cycles, a nonnegative integer
 
 strdef wstr
 
+//change waveforms tested here
 func protocol() {
   waveform = TP = NC = 0
   if ($1==13) {
     waveform = PULSE
     wstr = "pls"
-    TP = 5e-3
+    TP = 1
     NC = 1
   }
   if ($1==14) {
@@ -46,7 +47,7 @@ func protocol() {
   if ($1==16) {
     waveform = SQUARE
     wstr = "sqr"
-    TP = 5e-3
+    TP = 1
     NC = 1
   }
   if ($1==17) {

@@ -1,0 +1,129 @@
+// ============================================
+// Extracellular stimulation threshold + power
+// FH myelinated axon model (axon5.hoc)
+// ============================================
+
+load_file("nrngui.hoc")
+
+// Parameters
+RHOE = 300 // extracellular resistivity (ohm·cm)
+v_init = -70
+strdef wstr
+stimamp = 0
+
+// loading axon file
+load_file("axon5.hoc") // external diameter 5 µm
+
+// Initialize stimulation flags and total axon length
+is_xstim = 0 // for development & testing (set to 1 if using COMSOL field)
+axlen = 0
+forall axlen += L
+
+// Extracellular mechanism
+forall insert extracellular
+forsec internodes {
+  for (x, 0) {
+    cm(x) = CM
+    for i=0,1 xg(x) = 1e-9 // perfect insulator
+  }
+}
+
+// Setting up distance for mapping
+forall {
+  insert xstim
+  for (x, 0) setpointer ex_xstim(x), e_extracellular(x)
+}
+
+proc setrx() {
+  node[0] distance()
+  forall for (x,0) rx_xstim(x) = distance(x)/(1e9)
+}
+setrx()
+
+// Setting up stimulation waveform
+objref fsq
+fsq = new Fsquare(0.5) //sqaure wave
+setpointer fsq.x, is_xstim
+
+// spike detection in middle of axon
+objref apc
+node[50] apc = new APCount(0.5) // detects APs in the center: -20 mV is defult threshold
+
+// Threshold search file
+load_file("thresh4.hoc")
+
+// Checking if excitation has occured
+func thresh_excited() {
+   if (waveform==PULSE) {
+    fsq.amp1 = stimamp
+    fsq.amp2 = 0
+  }
+  if (waveform==SQUARE) {
+    fsq.amp1 = stimamp
+    fsq.amp2 = -stimamp
+  }
+/*
+  if (waveform==SINE) {
+    fzap.amp = stimamp
+  }
+*/
+  run()
+  return APCount[0].n > 0
+}
+
+// Power estimation
+objref power_out
+power_out = new Vector(1)
+
+proc calc_power() {
+  current = stimamp // mA
+  voltage = stimamp * 1e-3 * 1000 // mA·kΩ → V approx
+  resistance = RHOE / 100.0
+  duration = TP
+  energy = voltage * current * duration * 1e-6 // J
+  power_out.x[0] = energy / duration // store result in vector
+}
+
+
+// Run protocol
+proc doprotocols() { local i, thresh, power, t0
+  t0 = startsw()
+  printf("axon external diameter: %4.1f µm\n", DIAM)
+  printf("test\twaveform\ttp (ms)\tnc\tthreshold (mA)\tpower (W)\n")
+
+  for i=$1,$2 if (protocol(i)) {
+    if (waveform==PULSE) {
+      setpointer fsq.x, is_xstim
+      fsq.del = 1
+      fsq.num = NC
+      fsq.dp = TP // update pulse or square wave stimulus waveform
+    }
+    if (waveform==SQUARE) {
+      setpointer fsq.x, is_xstim
+      fsq.del = 1
+      fsq.dp = TP // update pulse or square wave stimulus waveform
+      fsq.num = NC
+    }
+
+    thresh = threshold(&stimamp)
+    calc_power()
+    power = power_out.x[0]
+    printf("%d\t%s\t%5.3f\t%d\t%11.5f\t%e\n", i, wstr, TP, NC, thresh, power)
+  }
+
+  print " "
+  print "Run time (s): ", startsw()-t0
+}
+
+
+// Simulation time
+tstop = 12
+tstop_changed()
+
+// Protocol file
+load_file("protocolsB.hoc")
+
+// Instructions
+print "To run the full threshold/power sweep:"
+print "doprotocols(13,17)"
+
