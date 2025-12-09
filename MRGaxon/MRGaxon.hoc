@@ -182,7 +182,14 @@ for i = 0,axontotal-1{
 ropen() // closes read file
 
 objref exvolt
-scale = 1
+
+// Extracellular stimulation parameters
+amp = 1		// [mA] amplitude
+polarity = 1    // 1 for anodic, -1 for cathodic
+delay = 5		// [ms] delay		
+pw = 0.1        // [ms] pulse width
+
+scale = amp
 
 j = 0 // Vext index
 for k=0,axonnodes-1 {
@@ -221,106 +228,72 @@ for k=0,axoninter-1 {
   j = j+1
 }
 
-// Extracellular stimulation parameters
-amp = 1000		// [mA] amplitude
-polarity = 1    // 1 for anodic, -1 for cathodic
-delay = 5		// [ms] delay		
-pw = 0.1        // [ms] pulse width
 
-objref electrode, apc
+objref electrode, exIClmp, apc
 
 // Action Potential counter
 // placed at the last node. axonnodes is established in MRGaxon.hoc
-// Remove any existing AP counters
-objref apc
-node[axonnodes-1] apc = new APCount(0.5) // or pick a site you know spikes
-apc.thresh = -20                              // typical for myelinated axon
+node[axonnodes-1] apc = new APCount(0.5)
 
-
-// Extracellular stimulation parameters (initial scale; unit here is mV of extracellular potential)
-amp_scale = 1.0    // unitless multiplier for the extracell waveform (you choose units)
-// polarity can be 1 or -1 to flip sign
-polarity = 1
-
-// create an electrode section (single segment) that will hold the extracellular potential
-electrode {
-    nseg = 1
-    L = 1
-    diam = 1
-    insert pas
-    e_pas = -80
-    // give the electrode an extracellular mechanism so we can set e_extracellular
-    insert extracellular
-    // optionally set xraxial if you want a particular coupling to ground; keep default unless you need otherwise
-}
-
-objref tmpvec
-// ----- stimul now applies the waveform to electrode.e_extracellular via Vector.play -----
+// Extracellular stimulus
+// electrode is a dummy compartment that holds exIClmp
 proc stimul() {
-    // make a fresh copy of the waveform each time and scale it by amp_scale*polarity
-		tmpvec = new Vector()
-		tmpvec.copy(voltvec)
-		tmpvec.mul(polarity * amp_scale)
-    // play into electrode's extracellular potential (midpoint)
-    electrode tmpvec.play(&e_extracellular(0.5), timevec, 0)
+	electrode{
+		exIClmp=new IClamp()
+		exIClmp.loc(0.5)
+		exIClmp.del = delay
+		exIClmp.dur = pw
+		exIClmp.amp = amp
+	}
 }
 
-// trial: run with a given amplitude multiplier (in same units used above)
+// Runs model with updated current amplitude
 func trial() {
-		amp scale = $1
-    stimul()
-    // clear AP counter
-    apc.n = 0
-    run()
-    if (apc.n > 0) {
-        return 1
-    }
-    return 0
+	amp = $1
+	print "		stimulus current = ", polarity*amp, " mA"
+	stimul() 
+	update()
+	run()
+	if (apc.n > 0) {
+		return 1
+	}
+	return 0
 }
 
-// epsilon and binary search for threshold (returns numeric threshold)
-epsilon = 0.01   // relative tolerance
+epsilon = 0.01   //accuracy limit for threshold search 
+// Threshold seeking using binary search
+// returns current threshold in mA
 func threshold() {
-    strength = 1.0     // starting guess (unit = same as amp_scale)
-    low_limit = 1e-6
-    up_limit = 100.0
-    lbound = low_limit
-    ubound = up_limit
-
-    // find bracket: double or halve until one side excites
-    while (lbound == low_limit || ubound == up_limit) {
-        excited = trial(strength)
-        if (excited > 0) {
-            ubound = strength
-            strength = ubound/2.0
-        } else {
-            lbound = strength
-            strength = 2.0*lbound
-        }
-        if (lbound > ubound) {
-            // couldn't bracket; return upper limit as fallback
-            return up_limit
-        }
-        if (strength > ubound) {
-            return up_limit
-        }
+	strength = 1.0    //in mA
+  low_limit = 1e-6  //lower amplitude limit 
+	lbound = low_limit
+  up_limit = 100    //upper amplitude limit
+	ubound = up_limit
+	while (lbound == low_limit || ubound == up_limit) {
+		excited = trial(strength)
+		if (excited > 0) {
+			ubound = strength
+			strength = ubound/2
+		}else {
+	        lbound = strength
+		      strength = 2*lbound
     }
-
-    // binary / secant style refine
-    strength = (ubound + lbound)/2.0
-    while ((abs(ubound - lbound)) > (abs(epsilon * ubound))) {
-        excited = trial(strength)
-        if (excited > 0) {
-            ubound = strength
-            strength = (ubound + lbound)/2.0
-        } else {
-            lbound = strength
-            strength = (3.0*ubound + lbound)/4.0
-        }
-    }
-    return strength
+    if(lbound>ubound)  return up_limit  
+    if (strength>ubound)  return up_limit
+	}
+	strength = (ubound+lbound)/2
+  while((abs(ubound-lbound))>(abs(epsilon*ubound))) {
+		excited = trial(strength)
+		if (excited > 0) {
+			ubound = strength
+			strength = (ubound+lbound)/2
+		}else {
+			lbound = strength
+			strength = (3*ubound+lbound)/4
+		}
+	}
+  return strength
 }
-
 ct = threshold()
 print "Threshold = ", ct, " mA"
 
