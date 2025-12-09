@@ -231,7 +231,11 @@ objref electrode, apc
 
 // Action Potential counter
 // placed at the last node. axonnodes is established in MRGaxon.hoc
-node[axonnodes-1] apc = new APCount(0.5)
+// Remove any existing AP counters
+objref apc
+node[axonnodes-1] apc = new APCount(0.5) // or pick a site you know spikes
+apc.thresh = -20                              // typical for myelinated axon
+
 
 // Extracellular stimulation parameters (initial scale; unit here is mV of extracellular potential)
 amp_scale = 1.0    // unitless multiplier for the extracell waveform (you choose units)
@@ -250,11 +254,10 @@ electrode {
     // optionally set xraxial if you want a particular coupling to ground; keep default unless you need otherwise
 }
 
+objref tmpvec
 // ----- stimul now applies the waveform to electrode.e_extracellular via Vector.play -----
 proc stimul() {
     // make a fresh copy of the waveform each time and scale it by amp_scale*polarity
-    objref tmpvec
-    objref tmpvec
 		tmpvec = new Vector()
 		tmpvec.copy(voltvec)
 		tmpvec.mul(polarity * amp_scale)
@@ -263,8 +266,8 @@ proc stimul() {
 }
 
 // trial: run with a given amplitude multiplier (in same units used above)
-func trial(a) {
-    amp_scale = a
+func trial() {
+		amp scale = $1
     stimul()
     // clear AP counter
     apc.n = 0
